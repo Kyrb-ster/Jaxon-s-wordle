@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <title>Jaxon's Wordle</title>
+    <style>
+        :root {
+            --bg: #ffffff;
+            --text: #1a1a1b;
+            --border: #d3d6da;
+            --key-bg: #d3d6da;
+            --correct: #6aaa64;
+            --present: #c9b458;
+            --absent: #787c7e;
+            --tile-text: #ffffff;
+            --active-border: #878a8c;
+            --tsize: 45px;
+            --fsize: 1.2rem;
+        }
+
+        [data-theme="dark"] {
+            --bg: #121213;
+            --text: #ffffff;
+            --border: #3a3a3c;
+            --key-bg: #818384;
+            --correct: #538d4e;
+            --present: #b59f3b;
+            --absent: #3a3a3c;
+            --tile-text: #ffffff;
+            --active-border: #565758;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0; padding: 0;
+            display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh; overflow-y: auto; overflow-x: hidden;
+            transition: background 0.3s ease;
+        }
+
+        header {
+            width: 100%; max-width: 500px; text-align: center;
+            padding: 8px 0; border-bottom: 1px solid var(--border);
+            background: var(--bg); position: sticky; top: 0; z-index: 10;
+        }
+
+        .title { font-weight: 900; font-size: 1.3rem; letter-spacing: 2px; margin: 0; }
+        .stats-bar { display: flex; justify-content: space-around; font-size: 0.7rem; font-weight: bold; padding: 4px; }
+        .stat-item { color: var(--present); text-transform: uppercase; }
+
+        #game-container {
+            width: 98%; max-width: 100%;
+            display: flex; flex-direction: column; align-items: center; padding: 10px 0;
+            flex-grow: 1;
+        }
+
+        #grid { display: grid; grid-gap: 4px; margin-bottom: 15px; justify-content: center; }
+        .row { display: grid; grid-gap: 4px; justify-content: center; }
+
+        .tile {
+            width: var(--tsize); height: var(--tsize); 
+            border: 2px solid var(--border);
+            display: flex; justify-content: center; align-items: center;
+            font-size: var(--fsize); font-weight: bold; text-transform: uppercase;
+            user-select: none; box-sizing: border-box;
+            transition: all 0.2s ease;
+        }
+
+        .tile[data-state="correct"] { background-color: var(--correct); border-color: var(--correct); color: var(--tile-text); }
+        .tile[data-state="present"] { background-color: var(--present); border-color: var(--present); color: var(--tile-text); }
+        .tile[data-state="absent"] { background-color: var(--absent); border-color: var(--absent); color: var(--tile-text); }
+        .tile[data-state="active"] { border-color: var(--active-border); transform: scale(1.05); }
+
+        #keyboard { width: 100%; max-width: 450px; padding: 0 4px 10px 4px; box-sizing: border-box; }
+        .kb-row { display: flex; justify-content: center; margin-bottom: 4px; touch-action: manipulation; }
+
+        .key {
+            background-color: var(--key-bg); color: var(--text); border: 0; border-radius: 4px;
+            margin: 0 1.5px; height: 42px; flex: 1; display: flex; justify-content: center;
+            align-items: center; font-weight: bold; font-size: 0.8rem;
+            cursor: pointer; text-transform: uppercase; -webkit-tap-highlight-color: transparent;
+        }
+        .key:active { opacity: 0.4; transform: scale(0.92); }
+        .key.wide { flex: 1.6; font-size: 0.6rem; }
+
+        footer {
+            width: 100%; max-width: 500px; padding: 10px 0;
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 4px;
+            border-top: 1px solid var(--border);
+        }
+
+        .settings-section {
+            width: 100%; max-width: 350px; padding: 20px 0 60px 0;
+            text-align: center; border-top: 1px dashed var(--border);
+        }
+
+        .control-btn {
+            background: var(--key-bg); border: none; color: var(--text);
+            padding: 8px 6px; border-radius: 4px; font-weight: bold;
+            font-size: 0.58rem; cursor: pointer; flex: 1; min-width: 55px;
+            transition: background 0.2s;
+        }
+        .control-btn.active-mode { background: var(--correct); color: white; }
+        .btn-highlight { background: #333; color: white; }
+
+        .config-label { font-size: 0.75rem; font-weight: 800; margin-bottom: 8px; display: block; opacity: 0.7; }
+        
+        .length-input-container { display: flex; justify-content: center; gap: 10px; align-items: center; }
+        
+        input.num-input {
+            width: 60px; padding: 10px; border-radius: 6px; border: 1px solid var(--border);
+            background: var(--bg); color: var(--text); font-size: 1.2rem; font-weight: bold; text-align: center;
+        }
+
+        .message {
+            position: fixed; top: 12%; left: 50%; transform: translateX(-50%);
+            background: #1a1a1b; color: white; padding: 12px 24px; border-radius: 5px;
+            z-index: 3000; display: none; font-weight: bold; text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        #modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); display: none; justify-content: center;
+            align-items: center; z-index: 2000;
+        }
+        .modal { background: var(--bg); padding: 25px; border-radius: 12px; text-align: center; width: 85%; max-width: 320px; }
+        .credit-line { margin: 8px 0; font-size: 0.82rem; border-bottom: 1px solid var(--border); padding-bottom: 4px; text-align: left; }
+        .credit-name { font-weight: 900; color: var(--correct); float: right; }
+    </style>
+</head>
+<body data-theme="light">
+
+    <header>
+        <p class="title">JAXON'S WORDLE</p>
+        <div class="stats-bar">
+            <span class="stat-item" id="len-display">LENGTH: 5</span>
+            <span class="stat-item" id="streak-display">STREAK: 0</span>
+        </div>
+    </header>
+
+    <div id="message" class="message"></div>
+
+    <div id="game-container">
+        <div id="grid"></div>
+    </div>
+
+    <div id="keyboard">
+        <div class="kb-row" id="row1"></div>
+        <div class="kb-row" id="row2"></div>
+        <div class="kb-row" id="row3"></div>
+    </div>
+
+    <footer>
+        <button class="control-btn btn-highlight" onclick="resetCurrentGame()">NEW GAME</button>
+        <button class="control-btn" onclick="openCustomWordModal()">SET WORD</button>
+        <button class="control-btn" onclick="toggleTheme()">THEME</button>
+        <button class="control-btn" onclick="toggleHardMode()" id="hard-mode-btn">HARD: OFF</button>
+        <button class="control-btn" onclick="openCredits()">CREDITS</button>
+        <button class="control-btn" onclick="toggleWhySuda()" id="whysuda-btn">WHYSUDA: OFF</button>
+        <button class="control-btn" onclick="shareResults()">SHARE</button>
+    </footer>
+
+    <div class="settings-section">
+        <span class="config-label">Set Word Length (3-45)</span>
+        <div class="length-input-container">
+            <input type="number" class="num-input" id="type-len-input" min="3" max="45" value="5">
+            <button class="control-btn" style="max-width: 80px; background: var(--correct); color: white; height: 40px; font-size: 0.8rem;" onclick="applyTypedLength()">APPLY</button>
+        </div>
+        <p style="font-size: 0.6rem; opacity: 0.5; margin-top: 20px;">UX Architect: Jaxon K Watson</p>
+    </div>
+
+    <div id="modal-overlay">
+        <div class="modal" id="modal-content"></div>
+    </div>
+
+    <script>
+        const KEYS = [
+            ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+            ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+            ['ENTER', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'DEL']
+        ];
+
+        let targetWord = "PIZZA";
+        let currentGuess = "";
+        let attempts = [];
+        let gameOver = false;
+        let streak = parseInt(localStorage.getItem('jaxon-streak')) || 0;
+        let hardMode = localStorage.getItem('jaxon-hardmode') === 'true';
+        let whySudaMode = localStorage.getItem('jaxon-whysuda') === 'true';
+
+        // Updated WhySuda Specific Start Words
+        const whySudaStarts = {
+            3: "SEA",
+            4: "PORT",
+            5: "SPORT",
+            6: "ROCKET"
+        };
+
+        const wordPool = {
+            3: ["SKY", "SEA", "CAT", "SUN", "ICE"],
+            4: ["BLUE", "FIRE", "WIND", "GOLD", "STAY"],
+            5: ["PIZZA", "APPLE", "STORM", "CLOUD", "BRAIN"],
+            6: ["PLANET", "SILVER", "FROZEN", "SPRING", "BRIGHT"],
+            8: ["MOUNTAIN", "COMPUTER", "PLATINUM", "SUNSHINE"],
+            10: ["CHALLENGES", "EVERYTHING", "EXPERIENCE"],
+            12: ["ARCHITECTURE", "REFRIGERATOR", "INTELLIGENCE"]
+        };
+
+        function calculateLayout(len) {
+            const width = window.innerWidth;
+            let tileSize = Math.floor((width - 45) / len);
+            tileSize = Math.min(Math.max(tileSize, 8), 50); 
+            document.documentElement.style.setProperty('--tsize', tileSize + 'px');
+            document.documentElement.style.setProperty('--fsize', (tileSize * 0.55) + 'px');
+        }
+
+        function init() {
+            document.getElementById('streak-display').textContent = `STREAK: ${streak}`;
+            document.getElementById('len-display').textContent = `LENGTH: ${targetWord.length}`;
+            document.getElementById('type-len-input').value = targetWord.length;
+            calculateLayout(targetWord.length);
+            
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '';
+            for (let i = 0; i < 6; i++) {
+                const row = document.createElement('div');
+                row.className = 'row';
+                row.style.gridTemplateColumns = `repeat(${targetWord.length}, 1fr)`;
+                for (let j = 0; j < targetWord.length; j++) {
+                    const tile = document.createElement('div');
+                    tile.className = 'tile';
+                    tile.id = `t-${i}-${j}`;
+                    row.appendChild(tile);
+                }
+                grid.appendChild(row);
+            }
+
+            const kbdRows = [document.getElementById('row1'), document.getElementById('row2'), document.getElementById('row3')];
+            kbdRows.forEach((rowEl, rIdx) => {
+                rowEl.innerHTML = '';
+                KEYS[rIdx].forEach(key => {
+                    const btn = document.createElement('button');
+                    btn.textContent = key;
+                    btn.className = 'key' + (key.length > 1 ? ' wide' : '');
+                    btn.id = `key-${key}`;
+                    btn.setAttribute('data-state', '');
+                    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); handleKey(key); });
+                    rowEl.appendChild(btn);
+                });
+            });
+            updateHardModeUI();
+            updateWhySudaUI();
+            loadGame();
+
+            // Auto-submit WhySuda word on fresh game start
+            if (whySudaMode && attempts.length === 0 && whySudaStarts[targetWord.length]) {
+                currentGuess = whySudaStarts[targetWord.length];
+                submit();
+            }
+        }
+
+        function handleKey(key) {
+            if (gameOver) return;
+            if (key === 'ENTER') submit();
+            else if (key === 'DEL' || key === 'BACKSPACE') currentGuess = currentGuess.slice(0, -1);
+            else if (/^[A-Z]$/.test(key.toUpperCase()) && currentGuess.length < targetWord.length) {
+                currentGuess += key.toUpperCase();
+            }
+            updateUI();
+        }
+
+        function updateUI() {
+            const r = attempts.length;
+            if (r >= 6) return;
+            for (let i = 0; i < targetWord.length; i++) {
+                const t = document.getElementById(`t-${r}-${i}`);
+                if (t) {
+                    t.textContent = currentGuess[i] || "";
+                    t.setAttribute('data-state', currentGuess[i] ? 'active' : '');
+                }
+            }
+        }
+
+        function submit() {
+            if (currentGuess.length !== targetWord.length) { showMsg(`Need ${targetWord.length} letters`); return; }
+            if (hardMode && attempts.length > 0) {
+                const last = attempts[attempts.length-1];
+                const lastRes = check(last, targetWord);
+                for(let i=0; i<targetWord.length; i++) {
+                    if(lastRes[i] === 'correct' && currentGuess[i] !== last[i]) {
+                        showMsg(`${last[i]} must be at pos ${i+1}`); return;
+                    }
+                }
+            }
+
+            const r = attempts.length;
+            const res = check(currentGuess, targetWord);
+            for (let i = 0; i < targetWord.length; i++) {
+                const t = document.getElementById(`t-${r}-${i}`);
+                t.setAttribute('data-state', res[i]);
+                updateKey(currentGuess[i], res[i]);
+            }
+            attempts.push(currentGuess);
+            if (currentGuess === targetWord) { showMsg("Legendary!"); gameOver = true; streak++; saveStreak(); }
+            else if (attempts.length === 6) { showMsg("Answer: " + targetWord); gameOver = true; streak = 0; saveStreak(); }
+            currentGuess = ""; saveGame();
+        }
+
+        function check(g, t) {
+            let out = Array(t.length).fill('absent');
+            let tArr = t.split('');
+            let gArr = g.split('');
+            for (let i = 0; i < t.length; i++) {
+                if (gArr[i] === tArr[i]) { out[i] = 'correct'; tArr[i] = null; gArr[i] = null; }
+            }
+            for (let i = 0; i < t.length; i++) {
+                if (gArr[i] && tArr.includes(gArr[i])) { out[i] = 'present'; tArr[tArr.indexOf(gArr[i])] = null; }
+            }
+            return out;
+        }
+
+        function updateKey(letter, state) {
+            const k = document.getElementById(`key-${letter}`);
+            if (!k) return;
+            const cur = k.getAttribute('data-state');
+            if (cur === 'correct') return;
+            k.setAttribute('data-state', state);
+            if (state === 'correct') k.style.backgroundColor = 'var(--correct)';
+            else if (state === 'present') k.style.backgroundColor = 'var(--present)';
+            else if (state === 'absent' && !cur) k.style.backgroundColor = 'var(--absent)';
+            k.style.color = 'white';
+        }
+
+        function showMsg(m) {
+            const e = document.getElementById('message');
+            e.textContent = m; e.style.display = 'block';
+            setTimeout(() => e.style.display = 'none', 3000);
+        }
+
+        function resetCurrentGame() {
+            let len = targetWord.length;
+            let word = "APPLE";
+            if (len === 45) word = "PNEUMONOULTRAMICROSCOPICSILICOVOLCANOCONIOSIS";
+            else if (wordPool[len]) {
+                const list = wordPool[len];
+                word = list[Math.floor(Math.random() * list.length)];
+            } else {
+                word = "A".repeat(len);
+            }
+            startNewGame(word);
+            showMsg("New Word Loaded!");
+        }
+
+        function openCustomWordModal() {
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <h2 style="margin:0 0 10px 0">Custom Word</h2>
+                <input type="text" id="cust-input" placeholder="Enter secret word..." style="width:100%; padding:12px; box-sizing:border-box; text-transform:uppercase;">
+                <button class="control-btn" style="background:var(--correct); color:white; width:100%; height:45px; font-size:1rem; margin-top:15px;" onclick="confirmCustomStart()">START</button>
+                <p onclick="closeModal()" style="margin-top:15px; cursor:pointer; opacity:0.6">Close</p>
+            `;
+            document.getElementById('modal-overlay').style.display = 'flex';
+        }
+
+        function confirmCustomStart() {
+            let val = document.getElementById('cust-input').value.trim().toUpperCase();
+            if (val.length < 3) return showMsg("Min 3 letters");
+            startNewGame(val);
+            closeModal();
+        }
+
+        function applyTypedLength() {
+            const len = parseInt(document.getElementById('type-len-input').value);
+            if (isNaN(len) || len < 3 || len > 45) return showMsg("Range: 3-45");
+            let word = wordPool[len] ? wordPool[len][0] : "A".repeat(len);
+            if (len === 45) word = "PNEUMONOULTRAMICROSCOPICSILICOVOLCANOCONIOSIS";
+            startNewGame(word);
+            window.scrollTo({top: 0, behavior: 'smooth'});
+        }
+
+        function startNewGame(word) {
+            targetWord = word; attempts = []; currentGuess = ""; gameOver = false;
+            localStorage.removeItem('jaxon-save-v7');
+            init();
+        }
+
+        function openCredits() {
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <h2 style="margin:0 0 15px 0">Wordle Unlimited Team</h2>
+                <div class="credit-line">Lead Game Designer: <span class="credit-name">Jaxon K Watson</span></div>
+                <div class="credit-line">Chief UX Architect: <span class="credit-name">Jaxon K Watson</span></div>
+                <div class="credit-line">Production Lead: <span class="credit-name">Jaxon K Watson</span></div>
+                <div class="credit-line">Quality Assurance: <span class="credit-name">Jaxon K Watson</span></div>
+                <div class="credit-line">Creative Director: <span class="credit-name">Jaxon K Watson</span></div>
+                <div style="font-size:0.7rem; margin-top:20px; opacity:0.6; text-align:center;">Base game idea concept: Gemini AI</div>
+                <button class="control-btn" style="margin-top:15px; width:100%; height:40px;" onclick="closeModal()">BACK</button>
+            `;
+            document.getElementById('modal-overlay').style.display = 'flex';
+        }
+
+        function toggleHardMode() {
+            hardMode = !hardMode;
+            localStorage.setItem('jaxon-hardmode', hardMode);
+            updateHardModeUI();
+            showMsg("Hard Mode " + (hardMode ? "ON" : "OFF"));
+        }
+
+        function updateHardModeUI() {
+            const btn = document.getElementById('hard-mode-btn');
+            btn.textContent = "HARD: " + (hardMode ? "ON" : "OFF");
+            btn.classList.toggle('active-mode', hardMode);
+        }
+
+        function toggleWhySuda() {
+            whySudaMode = !whySudaMode;
+            localStorage.setItem('jaxon-whysuda', whySudaMode);
+            updateWhySudaUI();
+            showMsg("WhySuda Mode " + (whySudaMode ? "ON" : "OFF"));
+            if (whySudaMode && attempts.length === 0) resetCurrentGame();
+        }
+
+        function updateWhySudaUI() {
+            const btn = document.getElementById('whysuda-btn');
+            btn.textContent = "WHYSUDA: " + (whySudaMode ? "ON" : "OFF");
+            btn.classList.toggle('active-mode', whySudaMode);
+        }
+
+        function shareResults() {
+            if (attempts.length === 0) return;
+            let emoji = attempts.map(g => check(g, targetWord).map(r => r === 'correct' ? '🟩' : r === 'present' ? '🟨' : '⬛').join('')).join('\n');
+            const text = `Jaxon's Wordle (${targetWord.length} chars)\nScore: ${gameOver && attempts[attempts.length-1] === targetWord ? attempts.length : 'X'}/6\n\n${emoji}`;
+            if (navigator.share) navigator.share({ text });
+            else { navigator.clipboard.writeText(text); showMsg("Copied!"); }
+        }
+
+        function closeModal() { document.getElementById('modal-overlay').style.display = 'none'; }
+        function saveStreak() { localStorage.setItem('jaxon-streak', streak); document.getElementById('streak-display').textContent = `STREAK: ${streak}`; }
+        function saveGame() { localStorage.setItem('jaxon-save-v7', JSON.stringify({ targetWord, attempts, gameOver })); }
+        function loadGame() {
+            const data = localStorage.getItem('jaxon-save-v7');
+            if (data) {
+                const s = JSON.parse(data);
+                if (s.targetWord.length !== targetWord.length) return;
+                targetWord = s.targetWord; attempts = s.attempts; gameOver = s.gameOver;
+                attempts.forEach((guess, rowIdx) => {
+                    const res = check(guess, targetWord);
+                    for (let i = 0; i < targetWord.length; i++) {
+                        const t = document.getElementById(`t-${rowIdx}-${i}`);
+                        if (t) { t.textContent = guess[i]; t.setAttribute('data-state', res[i]); updateKey(guess[i], res[i]); }
+                    }
+                });
+            }
+        }
+
+        function toggleTheme() {
+            const next = document.body.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+            document.body.setAttribute('data-theme', next);
+            localStorage.setItem('jaxon-theme', next);
+        }
+
+        window.addEventListener('resize', () => calculateLayout(targetWord.length));
+        window.addEventListener('keydown', (e) => handleKey(e.key.toUpperCase()));
+        init();
+    </script>
+</body>
+</html>
